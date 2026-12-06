@@ -50,13 +50,27 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.plan.outputs.commit }}
+      - name: Import the Developer ID signing identity
+        env:
+          BLINKCLIP_SIGNING_CERT_B64: ${{ secrets.BLINKCLIP_SIGNING_CERT_B64 }}
+          BLINKCLIP_SIGNING_CERT_PASSWORD: ${{ secrets.BLINKCLIP_SIGNING_CERT_PASSWORD }}
+        run: bash .github/scripts/import-signing-identity.sh
       - name: Compile the Intel app natively
-        run: bash replica/scripts/build-app.sh release x86_64
+        env:
+          BLINKCLIP_SIGNING_IDENTITY: ${{ secrets.BLINKCLIP_SIGNING_IDENTITY }}
+          BLINKCLIP_CLOUDKIT_PROFILE: ${{ runner.temp }}/BlinkCloudKit.provisionprofile
+          BLINKCLIP_CLOUDKIT_CONTAINER: iCloud.com.chrisli.blinkclip
+          BLINKCLIP_CLOUDKIT_ENVIRONMENT: Production
+        run: |
+          printf '%s' "${{ secrets.BLINKCLIP_CLOUDKIT_PROFILE_B64 }}" | base64 --decode > "$BLINKCLIP_CLOUDKIT_PROFILE"
+          bash replica/scripts/build-app.sh release x86_64
       - name: Verify Intel versions, all executable architectures, and signatures
         env:
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
+          BLINKCLIP_CLOUDKIT_CONTAINER: iCloud.com.chrisli.blinkclip
+          BLINKCLIP_CLOUDKIT_ENVIRONMENT: Production
         run: >-
           python3 replica/scripts/release-ci.py verify-intel
           --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
@@ -88,11 +102,22 @@ jobs:
         run: >-
           python3 replica/scripts/release-ci.py check
           --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
+      - name: Import the Developer ID signing identity
+        if: steps.existing.outputs.exists != 'true'
+        env:
+          BLINKCLIP_SIGNING_CERT_B64: ${{ secrets.BLINKCLIP_SIGNING_CERT_B64 }}
+          BLINKCLIP_SIGNING_CERT_PASSWORD: ${{ secrets.BLINKCLIP_SIGNING_CERT_PASSWORD }}
+        run: bash .github/scripts/import-signing-identity.sh
       - name: Compile, verify, and create a universal macOS DMG
         if: steps.existing.outputs.exists != 'true'
         env:
           BLINKCLIP_UPDATE_PRIVATE_KEY: ${{ secrets.BLINKCLIP_UPDATE_PRIVATE_KEY }}
-        run: >-
+          BLINKCLIP_SIGNING_IDENTITY: ${{ secrets.BLINKCLIP_SIGNING_IDENTITY }}
+          BLINKCLIP_CLOUDKIT_PROFILE: ${{ runner.temp }}/BlinkCloudKit.provisionprofile
+          BLINKCLIP_CLOUDKIT_CONTAINER: iCloud.com.chrisli.blinkclip
+          BLINKCLIP_CLOUDKIT_ENVIRONMENT: Production
+        run: |
+          printf '%s' "${{ secrets.BLINKCLIP_CLOUDKIT_PROFILE_B64 }}" | base64 --decode > "$BLINKCLIP_CLOUDKIT_PROFILE"
           python3 replica/scripts/release-ci.py package
           --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
       - name: Upload verified assets as a draft, then publish
