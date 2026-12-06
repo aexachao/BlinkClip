@@ -23,4 +23,6 @@ security set-key-partition-list -S apple-tool:,apple: -k "$password" \
 security list-keychains -d user -s "$keychain" "$(security list-keychains -d user | tr -d '"')"
 
 rm -f "$RUNNER_TEMP/signing-cert.p12"
-security find-identity -v -p codesigning "$keychain"
+security find-identity -v -p codesigning 2>/dev/null | grep -q "Developer ID Application" \
+  || { echo "ERROR: Developer ID identity not found after import" >&2; exit 1; }
+echo "Developer ID identity ready in $keychain"
