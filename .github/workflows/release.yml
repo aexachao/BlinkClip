@@ -11,6 +11,7 @@ on:
         type: boolean
         required: true
         default: false
+  # 版本变化推送即发布：不需要手动 Run workflow 确认。
 
 permissions:
   contents: read
@@ -35,7 +36,9 @@ jobs:
       - id: version
         name: Determine whether the package version changed
         env:
-          BLINKCLIP_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          # push（main / v* 标签）上版本变化即发布，不再要求手动确认；
+          # workflow_dispatch 仍由输入决定，便于重跑或显式不发版。
+          BLINKCLIP_PUBLISH: ${{ (github.event_name == 'push') == true || inputs.publish == true }}
         run: python3 replica/scripts/release-plan.py
 
   intel:
@@ -118,8 +121,7 @@ jobs:
           BLINKCLIP_CLOUDKIT_ENVIRONMENT: Production
         run: |
           printf '%s' "${{ secrets.BLINKCLIP_CLOUDKIT_PROFILE_B64 }}" | base64 --decode > "$BLINKCLIP_CLOUDKIT_PROFILE"
-          python3 replica/scripts/release-ci.py package
-          --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
+          python3 replica/scripts/release-ci.py package --version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
       - name: Upload verified assets as a draft, then publish
         if: steps.existing.outputs.exists != 'true'
         run: >-
