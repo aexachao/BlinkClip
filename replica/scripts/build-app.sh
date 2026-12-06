@@ -102,6 +102,10 @@ cp "$replica_root/Assets/BlinkClipAppIcon.icns" "$bundle/Contents/Resources/Blin
 # 菜单栏图标：用户提供的 24×24 矢量图转成的 18×18pt PDF（造型逐点转写，不重画）。
 # 走矢量而不是 @2x 栅格，AppKit 按当前屏幕倍率矢量化，1×/2× 都拿到原始轮廓。
 cp "$replica_root/Assets/BlinkClipMenuBarMark.pdf" "$bundle/Contents/Resources/BlinkClipMenuBarMark.pdf"
+# 菜单栏贴纸：内置 GIF 素材（来源与授权记录见 NOTICE.md「菜单栏贴纸素材」）。
+# 逐文件白名单在下方 PACKAGED_RESOURCES，且包内集合必须与 Assets 目录一致。
+mkdir -p "$bundle/Contents/Resources/MenuBarStickers"
+cp "$replica_root"/Assets/MenuBarStickers/*.gif "$bundle/Contents/Resources/MenuBarStickers/"
 ditto "$binary_root/BlinkClip_BlinkClipCore.bundle" "$bundle/Contents/Resources/BlinkClip_BlinkClipCore.bundle"
 # Fail closed if a stale build reintroduces extracted artwork, ships undeclared
 # feedback audio, or drops a language table.
@@ -253,10 +257,11 @@ HANT_KEYS
 # last resource copy and before signing, so an undeclared file can never ship and can
 # never invalidate the signature either. The Core bundle is guarded file by file by
 # OWNED_RESOURCES above, so it is treated as one opaque entry below.
-python3 - "$bundle/Contents/Resources" <<'PACKAGED_RESOURCES'
+python3 - "$bundle/Contents/Resources" "$replica_root/Assets/MenuBarStickers" <<'PACKAGED_RESOURCES'
 from pathlib import Path
 import sys
 resources = Path(sys.argv[1])
+sticker_assets = Path(sys.argv[2])
 declared_files = {
     "BlinkClipAppIcon.icns",
     "BlinkClipMenuBarMark.pdf",
@@ -268,9 +273,24 @@ declared_files = {
 declared_directories = {"en.lproj", "zh-Hans.lproj", "zh-Hant.lproj"}
 declared_localizations = {"InfoPlist.strings", "Localizable.strings", "Localizable.stringsdict"}
 opaque_directories = {"BlinkClip_BlinkClipCore.bundle"}
+gif_directories = {"MenuBarStickers"}
 for entry in sorted(resources.iterdir()):
     if entry.name in opaque_directories:
         assert entry.is_dir(), f"Unexpected packaged resource: {entry.name}"
+    elif entry.name in gif_directories:
+        # 贴纸目录：非空、只有 .gif 文件，且文件名集合与 Assets 源目录一致，
+        # 避免 Assets 增删后包里留下旧素材或漏掉新素材。
+        assert entry.is_dir(), f"Unexpected packaged resource: {entry.name}"
+        members = sorted(entry.iterdir())
+        assert members, f"Empty packaged resource directory: {entry.name}"
+        for member in members:
+            assert member.is_file() and member.suffix == ".gif", \
+                f"Unexpected packaged resource: {entry.name}/{member.name}"
+        expected = {p.name for p in sticker_assets.glob("*.gif")}
+        packaged = {p.name for p in members}
+        assert packaged == expected, (
+            f"MenuBarStickers mismatch: packaged-only={sorted(packaged - expected)}, "
+            f"assets-only={sorted(expected - packaged)}")
     elif entry.name in declared_directories:
         assert entry.is_dir(), f"Unexpected packaged resource: {entry.name}"
         for member in sorted(entry.iterdir()):
@@ -285,7 +305,7 @@ for name in sorted(declared_files):
 mark = (resources / "BlinkClipMenuBarMark.pdf").read_bytes()
 assert mark.startswith(b"%PDF-") and b"/MediaBox [0 0 18 18]" in mark, (
     "Invalid menu bar mark PDF: " + str(len(mark)) + " bytes")
-for name in sorted(opaque_directories | declared_directories):
+for name in sorted(opaque_directories | declared_directories | gif_directories):
     assert (resources / name).is_dir(), f"Missing packaged resource: {name}"
 PACKAGED_RESOURCES
 plutil -insert SUFeedURL -string 'https://github.com/aexachao/BlinkClip/releases/latest/download/appcast.xml' "$bundle/Contents/Info.plist"

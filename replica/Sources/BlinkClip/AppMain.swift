@@ -46,6 +46,9 @@ final class ReplicaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     private var scheduledResumeDate: Date?
     private var lastPauseFlag: Bool?
     private var networkSpeedObservation: AnyCancellable?
+    private var stickerNameObservation: AnyCancellable?
+    private var stickerFrameObservation: AnyCancellable?
+    private var stickerSquareFrameObservation: AnyCancellable?
     private var hotKeyStatus: OSStatus = noErr
     private var stackHotKeyStatus: OSStatus = noErr
     private var hotKeyObservation: AnyCancellable?
@@ -254,6 +257,24 @@ final class ReplicaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
                 MainActor.assumeIsolated { self?.renderNetworkSpeed(snapshot) }
             }
         if NetworkSpeedMonitor.shared.snapshot.isEnabled { NetworkSpeedMonitor.shared.start() }
+        // 菜单栏贴纸：帧由 MenuBarStickerMonitor 按 GIF 自身延迟推进，这里只监听
+        // 「选了哪个」和「当前帧」，统一落回这颗按钮（见 renderStatusBar）。
+        stickerNameObservation = MenuBarStickerMonitor.shared.$stickerName
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.renderStatusBar() }
+            }
+        stickerFrameObservation = MenuBarStickerMonitor.shared.$currentFrame
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.renderStatusBar() }
+            }
+        stickerSquareFrameObservation = MenuBarStickerMonitor.shared.$currentSquareFrame
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.renderStatusBar() }
+            }
+        MenuBarStickerMonitor.shared.start()
         ui.panelToggleButton = statusItem.button
         let main = NSMenu()
         let appMenu = NSMenu(title: ReplicaBrand.name)
@@ -289,10 +310,45 @@ final class ReplicaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
     /// 把采集快照落到状态栏：文字/宽度由渲染器负责，tooltip 与热键状态共用一份。
     /// 开关或单位一变，这里下一帧就按新读数重画（状态项长度恒为固定值）。
     private func renderNetworkSpeed(_ snapshot: NetworkSpeedMonitor.Snapshot) {
-        NetworkSpeedStatusItem.apply(to: statusItem, enabled: snapshot.isEnabled,
-                                     rates: snapshot.rates, unit: snapshot.unit)
+        renderStatusBar()
         // 只刷新 tooltip；热键状态文案不必每秒重算一次。
         applyStatusToolTip()
+    }
+
+    /// 状态栏的唯一落点：网速开关与贴纸当前帧都汇到这里重画按钮。
+    ///
+    /// - 无贴纸：网速路径用原生 18pt 模板小标（原有行为完全不变）；
+    /// - 有贴纸且网速关闭：`button.image` = 高度归一的彩色 GIF 帧（同高 18pt、
+    ///   宽度按内容自适应），长度 `variableLength` 让横条素材横向展开；
+    /// - 有贴纸且网速开启：18×18 方槽帧作为 icon 传进合成图（非模板，文字按
+    ///   外观选黑/白），位置、固定宽度与点击行为与原合成图一致。
+    private func renderStatusBar() {
+        let snapshot = NetworkSpeedMonitor.shared.snapshot
+        guard MenuBarStickerMonitor.shared.currentFrame != nil else {
+            NetworkSpeedStatusItem.apply(to: statusItem, enabled: snapshot.isEnabled,
+                                         rates: snapshot.rates, unit: snapshot.unit)
+            return
+        }
+        if snapshot.isEnabled {
+            guard let square = MenuBarStickerMonitor.shared.currentSquareFrame else { return }
+            square.accessibilityDescription = ReplicaBrand.name
+            NetworkSpeedStatusItem.apply(to: statusItem, enabled: true,
+                                         rates: snapshot.rates, unit: snapshot.unit,
+                                         icon: square, iconIsTemplate: false,
+                                         rowColor: MenuBarStickerMonitor.rowColor(for: NSApp.effectiveAppearance))
+        } else {
+            guard let frame = MenuBarStickerMonitor.shared.currentFrame else { return }
+            frame.accessibilityDescription = ReplicaBrand.name
+            // 与 configure 的关闭路径同一写法：清标题、imageOnly、贴纯图。
+            if let button = statusItem.button {
+                button.attributedTitle = NSAttributedString(string: "")
+                button.imagePosition = .imageOnly
+                button.imageHugsTitle = false
+                button.image = frame
+            }
+            // 宽度自适应：横条素材（如 cat-running）按内容横向展开，不压扁。
+            statusItem.length = NSStatusItem.variableLength
+        }
     }
 
     private func updateStatus() {
@@ -650,6 +706,9 @@ final class ReplicaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValid
         hotKeyObservation?.cancel()
         networkSpeedObservation?.cancel()
         NetworkSpeedMonitor.shared.stop()
+        stickerNameObservation?.cancel()
+        stickerFrameObservation?.cancel()
+        stickerSquareFrameObservation?.cancel()
         diagnosticsObservation?.cancel()
         accessibilityObservation?.cancel()
         soundEffects?.stop()

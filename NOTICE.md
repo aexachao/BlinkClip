@@ -27,6 +27,10 @@
 
 自写中英文及四项复数文案见 `branding/BlinkClipLocalization/`，其他语言回退英文。当前 `BlinkClipCore` 仅处理新自有 `BlinkClipResources`：中英表、明确的新生成 PNG，以及下面说明的两条反馈音。
 
+## 菜单栏贴纸素材
+
+菜单栏贴纸是包内 `MenuBarStickers/*.gif` 共 37 个 GIF（约 4.6 MB），素材取自 DockX 1.1.19 菜单栏 GIF 素材集（原清单见用户提供的 `~/Downloads/stickers/`，含尺寸/帧数/帧率清单）。维护者已确认这批素材可随本项目内置分发，作为菜单栏可选外观随 GitHub Releases 一起发行；本节即该授权的记录位置，如授权范围变化应同步更新本节并增删 `replica/Assets/MenuBarStickers/` 与 `build-app.sh` 的资源白名单。其中 3 个素材（`cat-rainbow.gif`、`cat-typing-4.gif`、`worm.gif`）不带透明通道，在菜单栏上会显示不透明底色；素材按用户确认保持原样，不做二次加工。贴纸不参与任何商标展示：默认菜单栏小标仍是自有 18pt 模板 PDF（见 [替换清单](docs/BRAND_ASSET_REPLACEMENTS.md) B3）。
+
 ## 反馈音效来源
 
 复制（含多选聚合与剪切）播放 `CopySound.mp3`，粘贴（含直接粘贴到前台应用与 Stack 粘贴）播放 `PasteSound.mp3`；两者由 `SoundEffects` 用 `NSSound(contentsOf:)` 运行时加载，随包分发，不从仓库外路径引用。这两条音频由本项目维护者提供（交付时原文件名分别为 `Write.mp3` 与 `Knock.mp3`，重命名只为在调用点与打包白名单里读得出用途），**不是苹果系统音频**，也不来自 Paste 原版应用或任何第三方音效库；本项目不对其音源权利作超出维护者提供范围的主张，如后续采购或替换授权音源，应同时更新本节与文件哈希记录。没有调用点分类的成功动作（例如截图写入剪贴板、MCP / App Intent 写入）继续使用 macOS 系统自带 Purr，由 `NSSound(named:)` 运行时加载，不将苹果系统音频复制进仓库或应用，也不使用系统 Pop。源稿审查、音频事件验证与最终包安装分别验收，结果见[替换清单](docs/BRAND_ASSET_REPLACEMENTS.md)和 [TESTING](replica/TESTING.md)。

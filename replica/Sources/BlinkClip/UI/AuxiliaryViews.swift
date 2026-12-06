@@ -302,6 +302,7 @@ struct ReplicaSettingsView: View {
     @StateObject private var aboutModel: BlinkClipAboutModel
     /// 菜单栏网速的唯一实例（AppMain 装配状态栏，设置页读同一份快照做预览）。
     @ObservedObject private var networkSpeed = NetworkSpeedMonitor.shared
+    @ObservedObject private var menuBarSticker = MenuBarStickerMonitor.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedExclusions: Set<String> = []
     @State private var showingMCPConfiguration = false
@@ -879,10 +880,10 @@ struct ReplicaSettingsView: View {
     ///
     /// 三组：截图后行为、框选覆盖层（十字辅助线开关）、截图翻译；
     /// 所有快捷键统一位于「键盘快捷键」分区。
-    /// 工具箱：菜单栏网速。新的一页，不受截图分区高度预算限制；
+    /// 工具箱：菜单栏网速 + 菜单栏贴纸。新的一页，不受截图分区高度预算限制；
     /// 仍沿用同一套 `SettingsPageScroll` + `settingsSectionTitle` + `settingsCard`
     /// 与逐行留白常量，因此卡片/行级回归断言同样覆盖这一页。
-    /// 一张卡只有两行：开关「在菜单栏显示网速」、单位（`B/s` | `bps`）。
+    /// 一张卡三行：开关「在菜单栏显示网速」、单位（`B/s` | `bps`）、菜单栏贴纸。
     /// 呈现方式唯一（上下两行、上传在上、固定宽度、左对齐），不再提供任何排版选项。
     private var toolbox: some View {
         SettingsPageScroll {
@@ -896,6 +897,8 @@ struct ReplicaSettingsView: View {
                                        identifier: "settings.toolbox.network-speed.toggle")
                         Divider()
                         networkSpeedUnitRow
+                        Divider()
+                        menuBarStickerRow
                     }
                 }
             }
@@ -939,6 +942,140 @@ struct ReplicaSettingsView: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .accessibilityIdentifier("settings.toolbox.network-speed.unit.picker")
+        }
+    }
+
+    /// 菜单栏贴纸行：默认小标 + 包内 GIF。选择即生效：
+    /// `MenuBarStickerMonitor` 写偏好并推进帧，`AppMain.renderStatusBar` 落回按钮。
+    /// 选择器不是文字下拉：点开是首帧缩略图九宫格（文件名在悬停提示里），
+    /// 行内按钮显示当前贴纸的**实时帧**（设置页里直接看到菜单栏上的动画）。
+    private var menuBarStickerRow: some View {
+        settingsRow(verticalPadding: SettingsRowMetrics.withDescription) {
+            Text(SettingsCopy.text("settings.toolbox.menubar-sticker.title"))
+            Text(SettingsCopy.text("settings.toolbox.menubar-sticker.subtitle"))
+                .font(.caption).settingsSecondaryText()
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.toolbox.menubar-sticker.subtitle")
+        } trailing: {
+            MenuBarStickerPicker(selection: menuBarStickerSelection,
+                                 options: menuBarStickerOptions,
+                                 liveFrame: menuBarSticker.currentFrame)
+        }
+    }
+
+    private var menuBarStickerSelection: Binding<String?> {
+        Binding(get: { menuBarSticker.stickerName },
+                set: { menuBarSticker.setSticker($0) })
+    }
+
+    private var menuBarStickerOptions: [String] {
+        MenuBarStickerMonitor.availableStickers()
+    }
+
+    /// 贴纸选择器：当前帧预览按钮 + 首帧九宫格弹层。不用文字下拉——37 个素材
+    /// 名字对不上画面，格子里直接看首帧才知道选的是什么。默认项显示的就是
+    /// 菜单栏那张 18pt 小标（按明暗描色），所见即菜单栏所得。
+    private struct MenuBarStickerPicker: View {
+        @Binding var selection: String?
+        let options: [String]
+        /// 播放器当前帧：选中的贴纸在行内按钮里**动**起来（与菜单栏同一帧源）。
+        let liveFrame: NSImage?
+
+        @State private var isPresented = false
+        @Environment(\.colorScheme) private var colorScheme
+
+        var body: some View {
+            Button {
+                isPresented = true
+            } label: {
+                currentPreview
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+                MenuBarStickerGrid(selection: $selection, options: options)
+            }
+            .accessibilityIdentifier("settings.toolbox.menubar-sticker.picker")
+            .accessibilityLabel(SettingsCopy.text("settings.toolbox.menubar-sticker.title"))
+        }
+
+        @ViewBuilder private var currentPreview: some View {
+            if selection != nil, let liveFrame {
+                Image(nsImage: liveFrame).resizable()
+            } else if selection != nil, let name = selection,
+                      let thumb = MenuBarStickerThumbnail.image(named: name) {
+                Image(nsImage: thumb).resizable()
+            } else {
+                // 与菜单栏同一个默认小标：描色成当前外观下的黑/白。
+                Image(nsImage: MenuBarStickerThumbnail.menuBarMarkImage(dark: colorScheme == .dark))
+                    .resizable()
+            }
+        }
+    }
+
+    /// 首帧九宫格：默认小标一格（菜单栏同款）+ 每个素材一格；选中项描边，
+    /// 文件名走悬停提示。
+    private struct MenuBarStickerGrid: View {
+        @Binding var selection: String?
+        let options: [String]
+
+        @Environment(\.colorScheme) private var colorScheme
+        private let columns = Array(repeating: GridItem(.fixed(46), spacing: 8), count: 6)
+
+        var body: some View {
+            LazyVGrid(columns: columns, spacing: 8) {
+                MenuBarStickerGridCell(isSelected: selection == nil,
+                                       help: SettingsCopy.text("settings.toolbox.menubar-sticker.default")) {
+                    VStack(spacing: 3) {
+                        Image(nsImage: MenuBarStickerThumbnail.menuBarMarkImage(dark: colorScheme == .dark))
+                            .resizable()
+                            .frame(width: 22, height: 22)
+                        Text(SettingsCopy.text("settings.toolbox.menubar-sticker.default"))
+                            .font(.system(size: 9))
+                    }
+                    .frame(width: 46, height: 46)
+                } action: {
+                    selection = nil
+                }
+                ForEach(options, id: \.self) { name in
+                    MenuBarStickerGridCell(isSelected: selection == name, help: name) {
+                        Group {
+                            if let thumb = MenuBarStickerThumbnail.image(named: name) {
+                                Image(nsImage: thumb).resizable()
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(width: 40, height: 40)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    } action: {
+                        selection = name
+                    }
+                    .accessibilityLabel(name)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: 348)
+        }
+    }
+
+    private struct MenuBarStickerGridCell<Content: View>: View {
+        let isSelected: Bool
+        let help: String
+        @ViewBuilder let content: Content
+        let action: () -> Void
+
+        var body: some View {
+            Button(action: action) {
+                content
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(help)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.accentColor, lineWidth: isSelected ? 2 : 0))
         }
     }
 

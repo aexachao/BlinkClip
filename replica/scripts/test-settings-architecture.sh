@@ -179,12 +179,16 @@ checks = {
                                  and "settings.toolbox.network-speed.unit.picker" in aux
                                  and "settings.toolbox.network-speed.unit.subtitle" in aux
                                  and 'case 6: toolbox' in aux,
-    # 一张卡只剩两行（开关 / 单位）：一条分隔线，两行同一张卡，顺序是「开关 → 单位」。
+    # 一张卡三行（开关 / 单位 / 菜单栏贴纸）：两条分隔线，三行同一张卡，
+    # 顺序是「开关 → 单位 → 贴纸」；贴纸行必须真的有选择器（菜单栏外观入口）。
     # 「排版」「宽度」两个设置项已删除：行、绑定、枚举、三语键都不得再出现。
-    'toolbox-has-only-the-switch-and-unit': (toolbox_source := aux[aux.index('private var toolbox: some View'):aux.index('/// 分区标题在侧栏与页内共用一处来源')])
-                                            .count('Divider()') == 1
+    'toolbox-has-switch-unit-and-sticker': (toolbox_source := aux[aux.index('private var toolbox: some View'):aux.index('/// 分区标题在侧栏与页内共用一处来源')])
+                                            .count('Divider()') == 2
                                             and toolbox_source.index('settingsToggle("settings.toolbox.network-speed.title"')
                                             < toolbox_source.index('networkSpeedUnitRow')
+                                            < toolbox_source.index('menuBarStickerRow')
+                                            and 'settings.toolbox.menubar-sticker.picker' in aux
+                                            and 'settings.toolbox.menubar-sticker.default' in aux
                                             and 'networkSpeedLayoutRow' not in aux
                                             and 'networkSpeedWidthRow' not in aux
                                             and 'NetworkSpeedLayout' not in aux

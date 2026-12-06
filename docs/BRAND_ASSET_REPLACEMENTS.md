@@ -34,6 +34,7 @@
 | B4 显示与语言 | AppBrand、关于、权限、设置、InfoPlist 中英展示使用闪贴 / BlinkClip。原表已由自写 BlinkClipResources 替代。 |
 | B5 MCP / Intents | MCP 可见分组描述和错误已修正、来源标记为 `BlinkClip MCP`；协议字段 / 工具名 / schema 不扫词替换。Intent 标题与工程类型兼容分别审计；开发源码已有入口，系统发现、真实快捷指令运行及既有快捷指令迁移未验。 |
 | B6 README / 官网 | 中英 README 与官网产品品牌统一为闪贴 / BlinkClip；favicon、OG、正文图标统一 `blinkclip-icon.png`。演示截图未按最终品牌包重新生成，不将旧图称为最新运行证据。 |
+| B7 菜单栏贴纸 | 包内 `MenuBarStickers/*.gif`（37 个，约 4.6 MB）取自 DockX 菜单栏 GIF 素材集，维护者已确认可内置分发（授权记录见 `NOTICE.md`「菜单栏贴纸素材」）。默认菜单栏小标不变（见 B3）；贴纸是设置「工具箱 → 菜单栏贴纸」里的可选项，运行时逐帧播放，不作为商标或宣传图使用。 |
 
 ## C · 许可与研究隔离
 
